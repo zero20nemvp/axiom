@@ -1,0 +1,22 @@
+[package]
+name = "axiom"
+version = "0.1.0"
+edition = "2024"
+description = "Immutable blockchain for human-declared ground truth"
+authors = ["Delaney Burke <delaney@zero2one.ee>"]
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive", "env"] }
+dialoguer = "0.11"
+encoding_rs = "0.8.35"
+hex = "0.4"
+llama-cpp-2 = { version = "0.1", features = ["sampler"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+
+[build-dependencies]
+reqwest = { version = "0.12", features = ["blocking"] }
+sha2 = "0.10"

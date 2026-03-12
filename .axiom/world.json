@@ -1,0 +1,91 @@
+{
+  "project_id": "panda",
+  "chain_id": "0x8f2a",
+  "built_at": "2026-03-12T02:56:11.201714+00:00",
+  "built_from_block": 5,
+  "axiom_set": {
+    "active": [
+      {
+        "axiom_id": "AX-PANDA-00001",
+        "block_type": "truth",
+        "statement": "pet claims require sanctions checking before payout"
+      },
+      {
+        "axiom_id": "AX-PANDA-00004",
+        "block_type": "supersession",
+        "statement": "we have chosen Phoenix as our web framework",
+        "options_closed": [
+          "Rails",
+          "Django"
+        ]
+      },
+      {
+        "axiom_id": "AX-PANDA-00005",
+        "block_type": "truth",
+        "statement": "sanctions threshold is £500"
+      }
+    ],
+    "superseded": [
+      "AX-PANDA-00002"
+    ],
+    "unknowns": [
+      {
+        "axiom_id": "AX-PANDA-00003",
+        "statement": "we do not know whether sanctions checking applies to claims under 500"
+      }
+    ]
+  },
+  "cascade_graph": {
+    "edges": [],
+    "nodes": []
+  },
+  "domain_model": {
+    "status": "derived",
+    "derived_from_hash": "f1707cb6b32b340c2286e99ab9360280c3a5575d89c3e06aab68bf4564e4b848",
+    "derived_at": "2026-03-12T02:55:32.408841+00:00",
+    "entities": [
+      {
+        "name": "sanctions_check",
+        "fields": [
+          "threshold"
+        ],
+        "constraints": [
+          "The sanctions threshold is £500."
+        ]
+      },
+      {
+        "name": "payout",
+        "fields": [
+          "sanctions_check"
+        ],
+        "constraints": [
+          "sanctions_check is required for payouts."
+        ]
+      }
+    ],
+    "value_objects": [
+      {
+        "name": "claim",
+        "property_of": "pet",
+        "constraints": [
+          "A claim is a type of pet."
+        ]
+      }
+    ],
+    "aggregates": [
+      {
+        "root": "sanctions_check",
+        "contains": [
+          "claim"
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "from": "claim",
+        "to": "sanctions_check",
+        "type": "has_one"
+      }
+    ]
+  }
+}
