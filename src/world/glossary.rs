@@ -120,6 +120,26 @@ impl Glossary {
     pub fn len(&self) -> usize {
         self.terms.len()
     }
+
+    /// Check if text contains any domain term from the glossary.
+    pub fn contains_domain_term(&self, text: &str) -> bool {
+        let lower = text.to_lowercase();
+        self.terms.keys().any(|term| {
+            // Match as whole word boundary using simple whitespace/punctuation check
+            lower
+                .split(|c: char| !c.is_alphanumeric() && c != '-' && c != '_')
+                .any(|w| w == term)
+        })
+    }
+
+    /// Count how many distinct domain terms appear in the text.
+    pub fn count_domain_terms(&self, text: &str) -> usize {
+        let lower = text.to_lowercase();
+        let words: std::collections::HashSet<&str> = lower
+            .split(|c: char| !c.is_alphanumeric() && c != '-' && c != '_')
+            .collect();
+        self.terms.keys().filter(|term| words.contains(term.as_str())).count()
+    }
 }
 
 /// Extract significant terms from a statement.

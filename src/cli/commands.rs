@@ -564,6 +564,24 @@ pub fn query(dir: &Path, cmd: QueryCommand) -> Result<()> {
                 json,
             );
         }
+        QueryCommand::Rejections { json } => {
+            let rejections = q.rejection_log()?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&rejections).unwrap()
+                );
+            } else {
+                println!("Rejections ({})", rejections.len());
+                if rejections.is_empty() {
+                    println!("  (none)");
+                } else {
+                    for r in &rejections {
+                        println!("{}", output::rejection_oneline(r));
+                    }
+                }
+            }
+        }
     }
     Ok(())
 }
@@ -923,6 +941,62 @@ fn load_world(dir: &Path) -> Result<crate::world::World> {
     let world: crate::world::World = serde_json::from_str(&content)
         .map_err(|e| crate::AxiomError::InvalidBlock(format!("invalid world.json: {e}")))?;
     Ok(world)
+}
+
+// ---------------------------------------------------------------------------
+// DERIVE
+// ---------------------------------------------------------------------------
+
+pub fn derive(
+    dir: &Path,
+    from: std::path::PathBuf,
+    phase: String,
+    auto_high: bool,
+    by: Option<String>,
+    sig: Option<String>,
+) -> Result<()> {
+    let by = prompt::string_or("Declared by (public key)", by);
+    let sig = sig.unwrap_or_else(prompt::dev_signature);
+
+    let derive_phase = match phase.to_lowercase().as_str() {
+        "vocabulary" | "vocab" | "v" | "1" => crate::derive::DerivePhase::Vocabulary,
+        "axioms" | "axiom" | "a" | "2" => crate::derive::DerivePhase::Axioms,
+        _ => {
+            return Err(crate::AxiomError::InvalidBlock(format!(
+                "unknown phase: {phase} — use 'vocabulary' or 'axioms'"
+            )));
+        }
+    };
+
+    let source_path = if from.is_absolute() {
+        from
+    } else {
+        std::env::current_dir()?.join(from)
+    };
+
+    if !source_path.exists() {
+        return Err(crate::AxiomError::InvalidBlock(format!(
+            "source path not found: {}",
+            source_path.display()
+        )));
+    }
+
+    let options = crate::derive::DeriveOptions { auto_high };
+
+    let session = crate::derive::run(&source_path, dir, derive_phase, &by, &sig, options).map_err(|e| {
+        crate::AxiomError::InvalidBlock(format!("derive failed: {e}"))
+    })?;
+
+    println!("\n  source:     {}", session.source_path);
+    println!("  found:      {}", session.candidates_found);
+    println!("  declared:   {}", session.candidates_declared);
+    println!("  rejected:   {}", session.candidates_rejected);
+    println!("  skipped:    {}", session.candidates_skipped);
+    if session.drift_found > 0 {
+        println!("  drift:      {}", session.drift_found);
+    }
+
+    Ok(())
 }
 
 fn print_query(label: &str, blocks: &[&Block], json: bool) {

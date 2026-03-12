@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>axiom — architecture</title>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --border: #1e1e2e;
+    --text: #c8c8d4;
+    --dim: #5a5a6e;
+    --accent: #7c6ff0;
+    --accent2: #4ecdc4;
+    --accent3: #ff6b6b;
+    --accent4: #ffd93d;
+    --truth: #4ecdc4;
+    --decision: #7c6ff0;
+    --behavior: #ff9f43;
+    --unknown: #ff6b6b;
+    --supersession: #a29bfe;
+    --genesis: #ffd93d;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'SF Mono', 'Fira Code', 'JetBrains Mono', monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    padding: 40px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  h1 {
+    font-size: 28px;
+    font-weight: 300;
+    letter-spacing: 8px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+
+  h1 span { color: var(--dim); font-size: 14px; letter-spacing: 2px; }
+
+  .subtitle {
+    color: var(--dim);
+    font-size: 13px;
+    margin-bottom: 60px;
+    letter-spacing: 1px;
+  }
+
+  h2 {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--dim);
+    margin-bottom: 24px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  section { margin-bottom: 80px; }
+
+  /* ---- Chain visualization ---- */
+  .chain {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    overflow-x: auto;
+    padding: 30px 0;
+    position: relative;
+  }
+
+  .chain::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--border);
+    z-index: 0;
+  }
+
+  .block-node {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 100px;
+  }
+
+  .block-dot {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--bg);
+    position: relative;
+  }
+
+  .block-dot.genesis { background: var(--genesis); }
+  .block-dot.truth { background: var(--truth); }
+  .block-dot.decision { background: var(--decision); }
+  .block-dot.behavior { background: var(--behavior); }
+  .block-dot.unknown { background: var(--unknown); }
+  .block-dot.supersession { background: var(--supersession); }
+
+  .block-dot.superseded {
+    opacity: 0.3;
+    border: 2px dashed;
+  }
+
+  .block-label {
+    font-size: 9px;
+    color: var(--dim);
+    margin-top: 8px;
+    text-align: center;
+    max-width: 90px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .block-id {
+    font-size: 8px;
+    color: var(--dim);
+    opacity: 0.5;
+    margin-top: 2px;
+  }
+
+  .hash-link {
+    width: 24px;
+    height: 2px;
+    background: linear-gradient(90deg, var(--border), var(--accent), var(--border));
+    z-index: 1;
+    position: relative;
+  }
+
+  .hash-link::after {
+    content: '0x..';
+    position: absolute;
+    top: -14px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 7px;
+    color: var(--dim);
+    opacity: 0.4;
+  }
+
+  /* ---- Block types grid ---- */
+  .types-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+  }
+
+  .type-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .type-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+  }
+
+  .type-card.truth::before { background: var(--truth); }
+  .type-card.decision::before { background: var(--decision); }
+  .type-card.behavior::before { background: var(--behavior); }
+  .type-card.unknown::before { background: var(--unknown); }
+  .type-card.supersession::before { background: var(--supersession); }
+  .type-card.genesis::before { background: var(--genesis); }
+
+  .type-card h3 {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  .type-card.truth h3 { color: var(--truth); }
+  .type-card.decision h3 { color: var(--decision); }
+  .type-card.behavior h3 { color: var(--behavior); }
+  .type-card.unknown h3 { color: var(--unknown); }
+  .type-card.supersession h3 { color: var(--supersession); }
+  .type-card.genesis h3 { color: var(--genesis); }
+
+  .type-card p { font-size: 11px; color: var(--dim); }
+  .type-card .fields { font-size: 10px; color: var(--dim); margin-top: 10px; opacity: 0.6; }
+
+  /* ---- Architecture layers ---- */
+  .layers {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .layer {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    position: relative;
+  }
+
+  .layer-name {
+    min-width: 140px;
+    font-weight: 600;
+    font-size: 12px;
+  }
+
+  .layer-components {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .component {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 10px;
+    color: var(--dim);
+  }
+
+  .layer.cli { border-left: 3px solid var(--accent); }
+  .layer.cli .layer-name { color: var(--accent); }
+  .layer.core { border-left: 3px solid var(--truth); }
+  .layer.core .layer-name { color: var(--truth); }
+  .layer.world { border-left: 3px solid var(--behavior); }
+  .layer.world .layer-name { color: var(--behavior); }
+  .layer.derive { border-left: 3px solid var(--accent3); }
+  .layer.derive .layer-name { color: var(--accent3); }
+  .layer.storage { border-left: 3px solid var(--dim); }
+  .layer.storage .layer-name { color: var(--dim); }
+
+  .arrow-down {
+    text-align: center;
+    color: var(--border);
+    font-size: 18px;
+    padding: 4px 0;
+    letter-spacing: 12px;
+  }
+
+  /* ---- World model ---- */
+  .world-model {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+
+  .world-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+  }
+
+  .world-card h3 {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 6px;
+    color: var(--accent2);
+  }
+
+  .world-card p { font-size: 11px; color: var(--dim); }
+
+  .world-card.full {
+    grid-column: 1 / -1;
+  }
+
+  /* ---- Data flow ---- */
+  .flow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    padding: 20px 0;
+    flex-wrap: wrap;
+  }
+
+  .flow-node {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 18px;
+    text-align: center;
+    min-width: 120px;
+  }
+
+  .flow-node .label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .flow-node .sublabel {
+    font-size: 9px;
+    color: var(--dim);
+    margin-top: 2px;
+  }
+
+  .flow-node.human { border-color: var(--accent4); }
+  .flow-node.human .label { color: var(--accent4); }
+  .flow-node.agent { border-color: var(--accent); }
+  .flow-node.agent .label { color: var(--accent); }
+  .flow-node.chain-node { border-color: var(--truth); }
+  .flow-node.chain-node .label { color: var(--truth); }
+  .flow-node.world-node { border-color: var(--behavior); }
+  .flow-node.world-node .label { color: var(--behavior); }
+  .flow-node.code-node { border-color: var(--accent3); }
+  .flow-node.code-node .label { color: var(--accent3); }
+
+  .flow-arrow {
+    padding: 0 8px;
+    color: var(--dim);
+    font-size: 16px;
+  }
+
+  .flow-arrow.down {
+    padding: 6px 0;
+    display: block;
+    text-align: center;
+  }
+
+  /* ---- Derive pipeline ---- */
+  .pipeline {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .pipeline-phase {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .phase-label {
+    min-width: 80px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .phase-label.p1 { color: var(--accent4); border-color: var(--accent4); }
+  .phase-label.p2 { color: var(--accent3); border-color: var(--accent3); }
+
+  .phase-steps {
+    display: flex;
+    gap: 2px;
+    flex: 1;
+  }
+
+  .phase-step {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-size: 10px;
+    color: var(--dim);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .phase-step .step-title {
+    font-weight: 600;
+    color: var(--text);
+    font-size: 11px;
+    margin-bottom: 2px;
+  }
+
+  .phase-step.human-step { border-bottom: 2px solid var(--accent4); }
+  .phase-step.slm-step { border-bottom: 2px solid var(--accent); }
+  .phase-step.auto-step { border-bottom: 2px solid var(--truth); }
+
+  /* ---- Command tree ---- */
+  .cmd-tree {
+    font-size: 12px;
+    line-height: 2;
+  }
+
+  .cmd-tree .root {
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .cmd-tree .cmd {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .cmd-tree .sub {
+    color: var(--accent2);
+  }
+
+  .cmd-tree .desc {
+    color: var(--dim);
+    font-size: 10px;
+  }
+
+  .cmd-tree .flag {
+    color: var(--accent4);
+    opacity: 0.7;
+    font-size: 10px;
+  }
+
+  .cmd-tree ul {
+    list-style: none;
+    padding-left: 20px;
+    border-left: 1px solid var(--border);
+    margin-left: 8px;
+  }
+
+  .cmd-tree li { position: relative; }
+  .cmd-tree li::before {
+    content: '';
+    position: absolute;
+    left: -20px;
+    top: 13px;
+    width: 16px;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* ---- Cascade visualization ---- */
+  .cascade-viz {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    padding: 20px 0;
+  }
+
+  .cascade-row {
+    display: flex;
+    gap: 40px;
+    align-items: center;
+    position: relative;
+  }
+
+  .cascade-node {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    width: 80px;
+    height: 80px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    text-align: center;
+    position: relative;
+  }
+
+  .cascade-node .node-id { font-weight: 700; color: var(--text); font-size: 10px; }
+  .cascade-node .node-label { color: var(--dim); font-size: 8px; margin-top: 2px; }
+
+  .cascade-node.layer-a { border-color: var(--behavior); }
+  .cascade-node.layer-b { border-color: var(--accent); }
+  .cascade-node.shared-node { border-color: var(--accent4); border-width: 2px; }
+
+  .cascade-edge {
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--dim);
+    font-size: 12px;
+  }
+
+  .cascade-edge .edge-label {
+    font-size: 8px;
+    color: var(--dim);
+    opacity: 0.5;
+    margin-left: 8px;
+  }
+
+  /* ---- Stats bar ---- */
+  .stats {
+    display: flex;
+    gap: 24px;
+    margin-bottom: 60px;
+    flex-wrap: wrap;
+  }
+
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 24px;
+    text-align: center;
+  }
+
+  .stat .number {
+    font-size: 28px;
+    font-weight: 300;
+    color: var(--accent);
+  }
+
+  .stat .label {
+    font-size: 9px;
+    color: var(--dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+
+  /* ---- Permissions matrix ---- */
+  .perm-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+
+  .perm-table th {
+    text-align: left;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--dim);
+    font-size: 9px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+
+  .perm-table td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .perm-table td:first-child { color: var(--text); font-weight: 500; }
+
+  .perm-yes { color: var(--truth); }
+  .perm-no { color: var(--unknown); }
+  .perm-via { color: var(--accent4); }
+
+  /* ---- Legend ---- */
+  .legend {
+    display: flex;
+    gap: 20px;
+    padding: 12px 0;
+    flex-wrap: wrap;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: var(--dim);
+  }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+
+  .legend-dot.genesis { background: var(--genesis); }
+  .legend-dot.truth { background: var(--truth); }
+  .legend-dot.decision { background: var(--decision); }
+  .legend-dot.behavior { background: var(--behavior); }
+  .legend-dot.unknown { background: var(--unknown); }
+  .legend-dot.supersession { background: var(--supersession); }
+
+  /* ---- Separator ---- */
+  .sep {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 40px 0;
+  }
+
+  .note {
+    font-size: 10px;
+    color: var(--dim);
+    opacity: 0.5;
+    margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+
+<h1>axiom <span>v0.1.0</span></h1>
+<p class="subtitle">immutable blockchain for human-declared ground truth</p>
+
+<!-- Stats -->
+<div class="stats">
+  <div class="stat"><div class="number">6</div><div class="label">block types</div></div>
+  <div class="stat"><div class="number">12</div><div class="label">commands</div></div>
+  <div class="stat"><div class="number">6</div><div class="label">world models</div></div>
+  <div class="stat"><div class="number">76</div><div class="label">tests</div></div>
+  <div class="stat"><div class="number">~7.3k</div><div class="label">lines of rust</div></div>
+</div>
+
+<!-- 1. The Chain -->
+<section>
+<h2>The Chain</h2>
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot genesis"></div>genesis</div>
+  <div class="legend-item"><div class="legend-dot truth"></div>truth</div>
+  <div class="legend-item"><div class="legend-dot decision"></div>decision</div>
+  <div class="legend-item"><div class="legend-dot behavior"></div>behavior</div>
+  <div class="legend-item"><div class="legend-dot unknown"></div>unknown</div>
+  <div class="legend-item"><div class="legend-dot supersession"></div>supersession</div>
+</div>
+
+<div class="chain">
+  <div class="block-node">
+    <div class="block-dot genesis">G</div>
+    <div class="block-label">world declared</div>
+    <div class="block-id">#0</div>
+  </div>
+  <div class="hash-link"></div>
+  <div class="block-node">
+    <div class="block-dot truth">T</div>
+    <div class="block-label">policy has holder</div>
+    <div class="block-id">#1</div>
+  </div>
+  <div class="hash-link"></div>
+  <div class="block-node">
+    <div class="block-dot truth">T</div>
+    <div class="block-label">claim refs policy</div>
+    <div class="block-id">#2</div>
+  </div>
+  <div class="hash-link"></div>
+  <div class="block-node">
+    <div class="block-dot decision">D</div>
+    <div class="block-label">event sourcing</div>
+    <div class="block-id">#3</div>
+  </div>
+  <div class="hash-link"></div>
+  <div class="block-node">
+    <div class="block-dot behavior">B</div>
+    <div class="block-label">submit claim</div>
+    <div class="block-id">#4</div>
+  </div>
+  <div class="hash-link"></div>
+  <div class="block-node">
+    <div class="block-dot unknown">?</div>
+    <div class="block-label">reinsurance gap</div>
+    <div class="block-id">#5</div>
+  </div>
+  <div class="hash-link"></div>
+  <div class="block-node">
+    <div class="block-dot truth superseded" style="border-color: var(--truth)">T</div>
+    <div class="block-label" style="text-decoration: line-through">single holder</div>
+    <div class="block-id">#6 superseded</div>
+  </div>
+  <div class="hash-link"></div>
+  <div class="block-node">
+    <div class="block-dot supersession">S</div>
+    <div class="block-label">multi-holder ok</div>
+    <div class="block-id">#7</div>
+  </div>
+  <div class="hash-link"></div>
+  <div class="block-node">
+    <div class="block-dot behavior">B</div>
+    <div class="block-label">process claim</div>
+    <div class="block-id">#8 &larr; head</div>
+  </div>
+</div>
+<p class="note">Every block is SHA-256 hash-linked to its predecessor. Nothing is deleted; superseded blocks are marked, never removed.</p>
+</section>
+
+<!-- 2. Block Types -->
+<section>
+<h2>Block Types</h2>
+<div class="types-grid">
+  <div class="type-card genesis">
+    <h3>genesis</h3>
+    <p>Declares a world into existence. One per chain. Names the project, the sovereign, the first participant.</p>
+    <div class="fields">participants, parent_chain</div>
+  </div>
+  <div class="type-card truth">
+    <h3>truth</h3>
+    <p>A fact about the domain that must be true. The atomic unit of ground truth.</p>
+    <div class="fields">statement</div>
+  </div>
+  <div class="type-card decision">
+    <h3>decision</h3>
+    <p>A commitment. Records not just what was chosen but what was explicitly foreclosed.</p>
+    <div class="fields">statement, options_closed[]</div>
+  </div>
+  <div class="type-card behavior">
+    <h3>behavior</h3>
+    <p>A state transition. Actor + preconditions + postconditions. The edges of the cascade graph.</p>
+    <div class="fields">actor, preconditions[], postconditions[], constraints[], layer</div>
+  </div>
+  <div class="type-card unknown">
+    <h3>unknown</h3>
+    <p>An acknowledged gap. The system knows it doesn't know. Discovered via incident, meeting, review, or agent halt.</p>
+    <div class="fields">discovered_via, resolved_by</div>
+  </div>
+  <div class="type-card supersession">
+    <h3>supersession</h3>
+    <p>Replaces an existing axiom. Records the reason, the context shift, and any new options closed.</p>
+    <div class="fields">supersedes, reason, context_shift[], options_closed[]</div>
+  </div>
+</div>
+</section>
+
+<!-- 3. Architecture Layers -->
+<section>
+<h2>Architecture</h2>
+<div class="layers">
+  <div class="layer cli">
+    <div class="layer-name">CLI</div>
+    <div class="layer-components">
+      <div class="component">mod.rs &mdash; clap parser</div>
+      <div class="component">commands.rs &mdash; handlers</div>
+      <div class="component">output.rs &mdash; formatters</div>
+      <div class="component">prompt.rs &mdash; interactive input</div>
+    </div>
+  </div>
+  <div class="arrow-down">&darr;</div>
+  <div class="layer core">
+    <div class="layer-name">Chain Core</div>
+    <div class="layer-components">
+      <div class="component">chain.rs &mdash; append, verify, hash</div>
+      <div class="component">block.rs &mdash; 6 block types</div>
+      <div class="component">query.rs &mdash; temporal, type, trail</div>
+      <div class="component">cursor.rs &mdash; named positions</div>
+      <div class="component">wal.rs &mdash; crash recovery</div>
+      <div class="component">error.rs &mdash; error types</div>
+    </div>
+  </div>
+  <div class="arrow-down">&darr;</div>
+  <div class="layer world">
+    <div class="layer-name">World Model</div>
+    <div class="layer-components">
+      <div class="component">axiom_set.rs</div>
+      <div class="component">cascade.rs</div>
+      <div class="component">domain.rs</div>
+      <div class="component">behavior_set.rs</div>
+      <div class="component">glossary.rs</div>
+      <div class="component">simulator.rs</div>
+      <div class="component">derive.rs &mdash; SLM inference</div>
+    </div>
+  </div>
+  <div class="arrow-down">&darr;</div>
+  <div class="layer derive">
+    <div class="layer-name">Derive Engine</div>
+    <div class="layer-components">
+      <div class="component">scanner.rs &mdash; term extraction</div>
+      <div class="component">pattern_anchors.rs &mdash; structural facts</div>
+      <div class="component">chunker.rs &mdash; token-bounded splits</div>
+      <div class="component">slm_interpreter.rs &mdash; SLM prompts</div>
+      <div class="component">review.rs &mdash; human approval</div>
+      <div class="component">drift.rs &mdash; axiom vs code</div>
+      <div class="component">candidate.rs &mdash; proposals</div>
+    </div>
+  </div>
+  <div class="arrow-down">&darr;</div>
+  <div class="layer storage">
+    <div class="layer-name">Storage</div>
+    <div class="layer-components">
+      <div class="component">chain.jsonl &mdash; immutable blocks</div>
+      <div class="component">chain.wal &mdash; write-ahead log</div>
+      <div class="component">rejections.jsonl &mdash; failed proposals</div>
+      <div class="component">cursors.json &mdash; cursor positions</div>
+      <div class="component">world.json &mdash; computed model</div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- 4. World Model -->
+<section>
+<h2>World Model &mdash; Computed from Chain</h2>
+<div class="world-model">
+  <div class="world-card">
+    <h3>AxiomSet</h3>
+    <p>Active, superseded, and unknown axioms. Temporal queries &mdash; what was true at any moment. Hash for caching re-derivation.</p>
+  </div>
+  <div class="world-card">
+    <h3>CascadeGraph</h3>
+    <p>Directed dependency graph from behavior pre/postconditions. Cycle detection = model contradiction. Layers. Shared nodes.</p>
+  </div>
+  <div class="world-card">
+    <h3>DomainModel</h3>
+    <p>Entities, value objects, aggregates, relationships. Derived by the embedded SLM from axiom statements. DDD from declarations.</p>
+  </div>
+  <div class="world-card">
+    <h3>BehaviorSet</h3>
+    <p>Which transitions are available, which are blocked and why. Precondition checking, constraint validation, cascade consistency.</p>
+  </div>
+  <div class="world-card">
+    <h3>Glossary</h3>
+    <p>Domain vocabulary extracted from axiom statements. Stopword-filtered, usage-counted, layer-aware. The shared language.</p>
+  </div>
+  <div class="world-card">
+    <h3>Simulator</h3>
+    <p>Deep-copy sandbox for what-if exploration. Flip axioms, execute behaviors, see the cascade delta. Never touches the declared world.</p>
+  </div>
+</div>
+</section>
+
+<!-- 5. Cascade Graph Example -->
+<section>
+<h2>Cascade Graph &mdash; Dependency Visualization</h2>
+<div class="cascade-viz">
+  <div class="cascade-row">
+    <div class="cascade-node layer-b">
+      <div class="node-id">bind policy</div>
+      <div class="node-label">underwriting</div>
+    </div>
+  </div>
+  <div class="cascade-edge">&darr; <span class="edge-label">produces: policy is active</span></div>
+  <div class="cascade-row">
+    <div class="cascade-node shared-node">
+      <div class="node-id">submit claim</div>
+      <div class="node-label">claims &bull; shared</div>
+    </div>
+  </div>
+  <div class="cascade-edge">&darr; <span class="edge-label">produces: claim exists</span></div>
+  <div class="cascade-row">
+    <div class="cascade-node layer-a">
+      <div class="node-id">process claim</div>
+      <div class="node-label">claims</div>
+    </div>
+  </div>
+</div>
+<p class="note">Shared nodes cross layer boundaries. Changing "bind policy" cascades through "submit claim" into "process claim" &mdash; cascade depth 2, not safe to change.</p>
+</section>
+
+<!-- 6. Data Flow -->
+<section>
+<h2>Data Flow &mdash; Who Writes, Who Reads</h2>
+
+<div class="flow" style="margin-bottom: 30px;">
+  <div class="flow-node human">
+    <div class="label">Human</div>
+    <div class="sublabel">declares, reviews, approves</div>
+  </div>
+  <div class="flow-arrow">&rarr;</div>
+  <div class="flow-node chain-node">
+    <div class="label">Chain</div>
+    <div class="sublabel">immutable, append-only</div>
+  </div>
+  <div class="flow-arrow">&rarr;</div>
+  <div class="flow-node world-node">
+    <div class="label">World</div>
+    <div class="sublabel">computed, queryable</div>
+  </div>
+  <div class="flow-arrow">&rarr;</div>
+  <div class="flow-node agent">
+    <div class="label">Agent</div>
+    <div class="sublabel">reads, queries, simulates</div>
+  </div>
+</div>
+
+<div class="flow">
+  <div class="flow-node code-node">
+    <div class="label">Codebase</div>
+    <div class="sublabel">existing source code</div>
+  </div>
+  <div class="flow-arrow">&rarr;</div>
+  <div class="flow-node agent">
+    <div class="label">Derive</div>
+    <div class="sublabel">scan, chunk, interpret</div>
+  </div>
+  <div class="flow-arrow">&rarr;</div>
+  <div class="flow-node human">
+    <div class="label">Human</div>
+    <div class="sublabel">reviews candidates</div>
+  </div>
+  <div class="flow-arrow">&rarr;</div>
+  <div class="flow-node chain-node">
+    <div class="label">Chain</div>
+    <div class="sublabel">declared axioms</div>
+  </div>
+</div>
+</section>
+
+<!-- 7. Permissions -->
+<section>
+<h2>Access Model &mdash; Human vs Agent</h2>
+<table class="perm-table">
+  <tr>
+    <th>Operation</th>
+    <th>Human</th>
+    <th>Agent</th>
+    <th>Notes</th>
+  </tr>
+  <tr>
+    <td>Declare truth / decision / behavior / unknown</td>
+    <td class="perm-yes">&#10003;</td>
+    <td class="perm-no">&#10007;</td>
+    <td class="desc">Requires human signature</td>
+  </tr>
+  <tr>
+    <td>Supersede an axiom</td>
+    <td class="perm-yes">&#10003;</td>
+    <td class="perm-no">&#10007;</td>
+    <td class="desc">Requires human signature</td>
+  </tr>
+  <tr>
+    <td>Query the chain (status, log, show, query *)</td>
+    <td class="perm-yes">&#10003;</td>
+    <td class="perm-yes">&#10003;</td>
+    <td class="desc">All queries support --json</td>
+  </tr>
+  <tr>
+    <td>Build / read world model</td>
+    <td class="perm-yes">&#10003;</td>
+    <td class="perm-yes">&#10003;</td>
+    <td class="desc">Computed, never source of truth</td>
+  </tr>
+  <tr>
+    <td>Simulate (flip, execute)</td>
+    <td class="perm-yes">&#10003;</td>
+    <td class="perm-yes">&#10003;</td>
+    <td class="desc">Sandboxed, never touches chain</td>
+  </tr>
+  <tr>
+    <td>Check cascade / behaviors</td>
+    <td class="perm-yes">&#10003;</td>
+    <td class="perm-yes">&#10003;</td>
+    <td class="desc">Agent should check before proposing changes</td>
+  </tr>
+  <tr>
+    <td>Derive from codebase</td>
+    <td class="perm-yes">&#10003;</td>
+    <td class="perm-via">propose</td>
+    <td class="desc">SLM proposes candidates, human declares</td>
+  </tr>
+  <tr>
+    <td>Propose an unknown</td>
+    <td class="perm-yes">&#10003;</td>
+    <td class="perm-via">propose</td>
+    <td class="desc">Agent can flag gaps via agent_halt discovery</td>
+  </tr>
+</table>
+</section>
+
+<!-- 8. Derive Pipeline -->
+<section>
+<h2>Derive Pipeline &mdash; Brown Field Recovery</h2>
+<div class="pipeline">
+  <div class="pipeline-phase">
+    <div class="phase-label p1">Phase 1</div>
+    <div class="phase-steps">
+      <div class="phase-step auto-step">
+        <div class="step-title">Scan</div>
+        extract terms from source + git
+      </div>
+      <div class="phase-step auto-step">
+        <div class="step-title">Filter</div>
+        remove noise (count &ge; 2)
+      </div>
+      <div class="phase-step slm-step">
+        <div class="step-title">SLM Classify</div>
+        domain / noise / review buckets
+      </div>
+      <div class="phase-step human-step">
+        <div class="step-title">Human Review</div>
+        ~50 decisions, not 1000
+      </div>
+      <div class="phase-step auto-step">
+        <div class="step-title">Commit</div>
+        approved terms &rarr; chain
+      </div>
+    </div>
+  </div>
+
+  <div style="height: 8px;"></div>
+
+  <div class="pipeline-phase">
+    <div class="phase-label p2">Phase 2</div>
+    <div class="phase-steps">
+      <div class="phase-step auto-step">
+        <div class="step-title">Anchors</div>
+        pattern match models, migrations
+      </div>
+      <div class="phase-step auto-step">
+        <div class="step-title">Chunk</div>
+        token-bounded source splits
+      </div>
+      <div class="phase-step slm-step">
+        <div class="step-title">SLM Interpret</div>
+        extract axiom candidates
+      </div>
+      <div class="phase-step human-step">
+        <div class="step-title">Human Review</div>
+        declare / edit / reject / skip
+      </div>
+      <div class="phase-step auto-step">
+        <div class="step-title">World Rebuild</div>
+        cascade + drift detection
+      </div>
+    </div>
+  </div>
+</div>
+<div class="legend" style="margin-top: 16px;">
+  <div class="legend-item"><span style="display:inline-block;width:10px;height:3px;background:var(--truth);margin-right:4px;vertical-align:middle;"></span> automated</div>
+  <div class="legend-item"><span style="display:inline-block;width:10px;height:3px;background:var(--accent);margin-right:4px;vertical-align:middle;"></span> SLM inference</div>
+  <div class="legend-item"><span style="display:inline-block;width:10px;height:3px;background:var(--accent4);margin-right:4px;vertical-align:middle;"></span> human required</div>
+</div>
+</section>
+
+<!-- 9. Command Tree -->
+<section>
+<h2>Command Reference</h2>
+<div class="cmd-tree">
+<ul style="border:none; padding-left:0;">
+  <li style="list-style:none;">
+    <span class="root">axiom</span> <span class="flag">--dir .axiom</span>
+    <ul>
+      <li><span class="cmd">init</span> <span class="desc">&mdash; declare a chain into existence</span></li>
+      <li><span class="cmd">declare</span>
+        <ul>
+          <li><span class="sub">truth</span> <span class="flag">--statement --by --sig</span></li>
+          <li><span class="sub">decision</span> <span class="flag">--statement --options-closed --by --sig</span></li>
+          <li><span class="sub">behavior</span> <span class="flag">--statement --actor --preconditions --postconditions --constraints --layer --by --sig</span></li>
+          <li><span class="sub">unknown</span> <span class="flag">--statement --discovered-via --by --sig</span></li>
+        </ul>
+      </li>
+      <li><span class="cmd">supersede</span> <span class="flag">AXIOM_ID --statement --reason --context-shift --options-closed --by --sig</span></li>
+      <li><span class="cmd">status</span> <span class="flag">--json</span></li>
+      <li><span class="cmd">log</span> <span class="flag">--json</span></li>
+      <li><span class="cmd">verify</span></li>
+      <li><span class="cmd">show</span> <span class="flag">ID --json</span></li>
+      <li><span class="cmd">walk</span> <span class="desc">&mdash; interactive REPL</span></li>
+      <li><span class="cmd">cursor</span>
+        <ul>
+          <li><span class="sub">create</span> <span class="flag">NAME --at head|genesis|N</span></li>
+          <li><span class="sub">destroy</span> <span class="flag">NAME</span></li>
+          <li><span class="sub">list</span> <span class="flag">--json</span></li>
+          <li><span class="sub">goto</span> <span class="flag">NAME POSITION</span></li>
+          <li><span class="sub">forward</span> / <span class="sub">backward</span> <span class="flag">NAME</span></li>
+          <li><span class="sub">show</span> <span class="flag">NAME --json</span></li>
+        </ul>
+      </li>
+      <li><span class="cmd">query</span>
+        <ul>
+          <li><span class="sub">active</span> / <span class="sub">truths</span> / <span class="sub">decisions</span> / <span class="sub">behaviors</span> / <span class="sub">unknowns</span> / <span class="sub">superseded</span> / <span class="sub">rejections</span> <span class="flag">--json</span></li>
+          <li><span class="sub">by-declarer</span> <span class="flag">KEY --json</span></li>
+          <li><span class="sub">trail</span> <span class="flag">AXIOM_ID --json</span></li>
+        </ul>
+      </li>
+      <li><span class="cmd">world</span>
+        <ul>
+          <li><span class="sub">build</span> <span class="flag">--json</span></li>
+          <li><span class="sub">cascade</span> <span class="flag">NODE --json</span></li>
+          <li><span class="sub">behaviors</span> <span class="flag">--json</span></li>
+          <li><span class="sub">glossary</span> <span class="flag">--layer --term --json</span></li>
+          <li><span class="sub">simulate flip</span> <span class="flag">AXIOM_ID --statement --json</span></li>
+          <li><span class="sub">simulate execute</span> <span class="flag">BEHAVIOR_ID --json</span></li>
+        </ul>
+      </li>
+      <li><span class="cmd">derive</span> <span class="flag">--from PATH --phase vocabulary|axioms --auto-high --by --sig</span></li>
+    </ul>
+  </li>
+</ul>
+</div>
+</section>
+
+<!-- 10. Simulator -->
+<section>
+<h2>Simulator &mdash; Sandboxed What-If</h2>
+<div class="flow">
+  <div class="flow-node chain-node">
+    <div class="label">Declared World</div>
+    <div class="sublabel">immutable during simulation</div>
+  </div>
+  <div class="flow-arrow">&rarr; deep copy &rarr;</div>
+  <div class="flow-node" style="border-color: var(--accent4);">
+    <div class="label" style="color: var(--accent4);">Sandbox</div>
+    <div class="sublabel">flip axioms, execute behaviors</div>
+  </div>
+  <div class="flow-arrow">&rarr;</div>
+  <div class="flow-node agent">
+    <div class="label">Delta</div>
+    <div class="sublabel">what changed, what broke</div>
+  </div>
+  <div class="flow-arrow">&rarr;</div>
+  <div class="flow-node" style="border-color: var(--dim);">
+    <div class="label" style="color: var(--dim);">Discard</div>
+    <div class="sublabel">or commit to declared world</div>
+  </div>
+</div>
+<p class="note">SimulationDelta tracks: axioms flipped, axioms violated, axioms added, nodes affected, layers touched, behaviors blocked, behaviors enabled, possibilities opened, possibilities closed.</p>
+</section>
+
+<hr class="sep">
+<p class="note" style="text-align:center;">agents read the world. humans write the chain.</p>
+
+</body>
+</html>

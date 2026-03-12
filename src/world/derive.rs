@@ -72,12 +72,9 @@ impl DomainDeriver {
         }
     }
 
-    fn run_inference(
-        &self,
-        axiom_set: &AxiomSet,
-    ) -> Result<String, DeriverError> {
-        let prompt = self.build_prompt(axiom_set);
-
+    /// Complete an arbitrary prompt. Used by both domain model derivation
+    /// and axiom derivation from code — same model, different prompts.
+    pub fn complete_raw(&self, prompt: &str) -> Result<String, DeriverError> {
         let ctx_params = LlamaContextParams::default()
             .with_n_ctx(NonZeroU32::new(CONTEXT_SIZE));
 
@@ -91,7 +88,7 @@ impl DomainDeriver {
         // Tokenize prompt
         let tokens = self
             .model
-            .str_to_token(&prompt, AddBos::Always)
+            .str_to_token(prompt, AddBos::Always)
             .map_err(|e| {
                 DeriverError::Inference(format!("tokenization: {e}"))
             })?;
@@ -161,6 +158,14 @@ impl DomainDeriver {
         }
 
         Ok(output)
+    }
+
+    fn run_inference(
+        &self,
+        axiom_set: &AxiomSet,
+    ) -> Result<String, DeriverError> {
+        let prompt = self.build_prompt(axiom_set);
+        self.complete_raw(&prompt)
     }
 
     fn build_prompt(&self, axiom_set: &AxiomSet) -> String {

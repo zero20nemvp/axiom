@@ -114,6 +114,25 @@ pub enum Command {
         #[command(subcommand)]
         action: WorldCommand,
     },
+
+    /// Derive axioms from an existing codebase (brown field recovery)
+    Derive {
+        /// Path to the source tree to scan
+        #[arg(long, default_value = ".")]
+        from: std::path::PathBuf,
+        /// Phase: vocabulary (bootstrap glossary) or axioms (extract axioms)
+        #[arg(long, default_value = "axioms")]
+        phase: String,
+        /// Auto-declare HIGH confidence candidates without review
+        #[arg(long)]
+        auto_high: bool,
+        /// Public key of the declarer
+        #[arg(long)]
+        by: Option<String>,
+        /// Cryptographic signature
+        #[arg(long)]
+        sig: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -301,6 +320,11 @@ pub enum QueryCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Rejection log — proposals that failed to reach consensus
+    Rejections {
+        #[arg(long)]
+        json: bool,
+    },
     /// Blocks by a specific declarer
     #[command(name = "by-declarer")]
     ByDeclarer {
@@ -356,5 +380,12 @@ pub fn run() -> crate::Result<()> {
         Command::Cursor { action } => commands::cursor(&cli.dir, action),
         Command::Query { query } => commands::query(&cli.dir, query),
         Command::World { action } => commands::world(&cli.dir, action),
+        Command::Derive {
+            from,
+            phase,
+            auto_high,
+            by,
+            sig,
+        } => commands::derive(&cli.dir, from, phase, auto_high, by, sig),
     }
 }

@@ -1,4 +1,4 @@
-use crate::block::Block;
+use crate::block::{Block, RejectionRecord};
 
 /// One-line summary of a block.
 pub fn block_oneline(block: &Block) -> String {
@@ -95,6 +95,20 @@ pub fn committed(block: &Block) -> String {
         block.axiom_id(),
         block.type_name(),
         block.block_id()
+    )
+}
+
+/// One-line summary of a rejection record.
+pub fn rejection_oneline(r: &RejectionRecord) -> String {
+    format!(
+        "  ✗ {} [{}] \"{}\" — {} ({}/{} sigs, {} rejections)",
+        r.rejection_id,
+        r.proposed_type,
+        r.proposed_statement,
+        r.outcome,
+        r.signatures_received,
+        r.required_signatures,
+        r.explicit_rejections.len(),
     )
 }
 

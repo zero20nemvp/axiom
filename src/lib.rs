@@ -2,6 +2,7 @@ pub mod block;
 pub mod chain;
 pub mod cli;
 pub mod cursor;
+pub mod derive;
 pub mod error;
 pub mod query;
 pub mod wal;
