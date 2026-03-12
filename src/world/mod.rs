@@ -8,6 +8,7 @@ use crate::world::behavior_set::BehaviorSet;
 use crate::world::cascade::CascadeGraph;
 use crate::world::derive::DomainDeriver;
 use crate::world::domain::DomainModel;
+use crate::world::glossary::Glossary;
 use crate::world::simulator::Simulator;
 
 pub mod axiom_set;
@@ -15,6 +16,7 @@ pub mod behavior_set;
 pub mod cascade;
 pub mod derive;
 pub mod domain;
+pub mod glossary;
 pub mod simulator;
 
 /// The complete in-memory world model.
@@ -36,6 +38,7 @@ pub struct World {
     pub cascade_graph: CascadeGraph,
     pub domain_model: DomainModel,
     pub behavior_set: BehaviorSet,
+    pub glossary: Glossary,
     pub simulator: Simulator,
 }
 
@@ -122,14 +125,17 @@ impl World {
         // 5. Build behavior set from behavior axioms
         let behavior_set = BehaviorSet::from_axiom_set(&axiom_set);
 
-        // 6. Build simulator from all four
+        // 6. Build glossary from axiom statements
+        let glossary = Glossary::build(&axiom_set);
+
+        // 7. Build simulator from all four
         let simulator = Simulator::new(
             axiom_set.clone(),
             cascade.clone(),
             behavior_set.clone(),
         );
 
-        // 7. Assemble world
+        // 8. Assemble world
         let world = World {
             project_id,
             chain_id,
@@ -139,10 +145,11 @@ impl World {
             cascade_graph: cascade,
             domain_model,
             behavior_set,
+            glossary,
             simulator,
         };
 
-        // 8. Write world.json
+        // 9. Write world.json
         println!("  writing world.json...");
         world.write(&world_path)?;
 

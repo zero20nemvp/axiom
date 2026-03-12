@@ -136,6 +136,17 @@ pub enum WorldCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Show the domain glossary
+    Glossary {
+        /// Filter by layer
+        #[arg(long)]
+        layer: Option<String>,
+        /// Search for a specific term
+        #[arg(long)]
+        term: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Run a simulation
     Simulate {
         #[command(subcommand)]
@@ -201,6 +212,9 @@ pub enum DeclareCommand {
         postconditions: Option<Vec<String>>,
         #[arg(long, value_delimiter = ',')]
         constraints: Option<Vec<String>>,
+        /// World layer (e.g. "panda", "geounderwriting")
+        #[arg(long)]
+        layer: Option<String>,
         #[arg(long)]
         by: Option<String>,
         #[arg(long)]

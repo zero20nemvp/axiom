@@ -56,6 +56,9 @@ pub fn block_detail(block: &Block) -> String {
         Block::Behavior(b) => {
             out.push_str(&format!("  Story:      {}\n", b.story));
             out.push_str(&format!("  Actor:      {}\n", b.actor));
+            if let Some(ref layer) = b.layer {
+                out.push_str(&format!("  Layer:      {layer}\n"));
+            }
             out.push_str(&format!("  Pre:        {}\n", b.preconditions.join(", ")));
             out.push_str(&format!("  Post:       {}\n", b.postconditions.join(", ")));
             if !b.constraints.is_empty() {

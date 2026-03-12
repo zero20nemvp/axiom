@@ -99,6 +99,9 @@ pub struct BehaviorBlock {
     pub preconditions: Vec<String>,
     pub postconditions: Vec<String>,
     pub constraints: Vec<String>,
+    /// Which world layer this behavior belongs to (e.g. "panda", "geounderwriting")
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layer: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -24,6 +24,9 @@ pub struct ActiveAxiom {
     pub preconditions: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub postconditions: Option<Vec<String>>,
+    /// Which world layer this axiom belongs to
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layer: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -66,6 +69,7 @@ impl AxiomSet {
             options_closed: None,
             preconditions: None,
             postconditions: None,
+            layer: None,
         });
     }
 
@@ -103,6 +107,7 @@ impl AxiomSet {
             options_closed: None,
             preconditions: None,
             postconditions: None,
+            layer: None,
         });
 
         true
@@ -237,6 +242,7 @@ impl AxiomSet {
                     options_closed: None,
                     preconditions: None,
                     postconditions: None,
+                    layer: None,
                 });
             }
             Block::Decision(b) => {
@@ -249,6 +255,7 @@ impl AxiomSet {
                     options_closed: Some(b.options_closed.clone()),
                     preconditions: None,
                     postconditions: None,
+                    layer: None,
                 });
             }
             Block::Behavior(b) => {
@@ -261,6 +268,7 @@ impl AxiomSet {
                     options_closed: None,
                     preconditions: Some(b.preconditions.clone()),
                     postconditions: Some(b.postconditions.clone()),
+                    layer: b.layer.clone(),
                 });
             }
             Block::Unknown(b) => {
@@ -296,6 +304,7 @@ impl AxiomSet {
                     options_closed: Some(b.options_closed.clone()),
                     preconditions: None,
                     postconditions: None,
+                    layer: None,
                 });
             }
             Block::Genesis(_) => {}

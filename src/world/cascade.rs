@@ -53,6 +53,8 @@ impl CascadeGraph {
     // -----------------------------------------------------------------------
 
     /// Build from an AxiomSet — uses behavior axioms' pre/postconditions.
+    /// Populates layers from axiom layer fields and detects shared nodes
+    /// (nodes whose edges cross layer boundaries).
     pub fn build(axiom_set: &AxiomSet) -> Self {
         let mut graph = Self::new();
 
@@ -69,7 +71,7 @@ impl CascadeGraph {
             graph.add_node(CascadeNode {
                 id: id.clone(),
                 name: axiom.statement.clone(),
-                layer: None,
+                layer: axiom.layer.clone(),
                 dependents: vec![],
                 dependencies: vec![],
                 shared: false,
@@ -112,6 +114,9 @@ impl CascadeGraph {
                 }
             }
         }
+
+        // Detect shared nodes — a node is shared when its edges cross layer boundaries
+        graph.detect_shared();
 
         graph
     }
@@ -209,6 +214,66 @@ impl CascadeGraph {
             .filter(|n| n.shared)
             .map(|n| n.id.as_str())
             .collect()
+    }
+
+    /// All distinct layers present in the graph.
+    pub fn layers(&self) -> Vec<&str> {
+        let mut seen = HashSet::new();
+        for node in self.nodes.values() {
+            if let Some(ref layer) = node.layer {
+                seen.insert(layer.as_str());
+            }
+        }
+        seen.into_iter().collect()
+    }
+
+    /// All nodes belonging to a given layer.
+    pub fn nodes_in_layer(&self, layer: &str) -> Vec<&str> {
+        self.nodes
+            .values()
+            .filter(|n| n.layer.as_deref() == Some(layer))
+            .map(|n| n.id.as_str())
+            .collect()
+    }
+
+    /// Detect shared nodes — a node is shared when its edges cross layer boundaries.
+    /// A node whose dependents or dependencies span multiple distinct layers is shared.
+    fn detect_shared(&mut self) {
+        let shared_ids: Vec<String> = self
+            .nodes
+            .values()
+            .filter(|node| {
+                let Some(ref my_layer) = node.layer else {
+                    return false;
+                };
+
+                // Check if any neighbor is in a different layer
+                let neighbors: Vec<&str> = node
+                    .dependents
+                    .iter()
+                    .chain(node.dependencies.iter())
+                    .map(|s| s.as_str())
+                    .collect();
+
+                for neighbor_id in neighbors {
+                    if let Some(neighbor) = self.nodes.get(neighbor_id) {
+                        if let Some(ref neighbor_layer) = neighbor.layer {
+                            if neighbor_layer != my_layer {
+                                return true;
+                            }
+                        }
+                    }
+                }
+                false
+            })
+            .map(|n| n.id.clone())
+            .collect();
+
+        for id in shared_ids {
+            if let Some(node) = self.nodes.get_mut(&id) {
+                node.shared = true;
+            }
+        }
     }
 
     /// Cascade depth — longest path from this node to a leaf.

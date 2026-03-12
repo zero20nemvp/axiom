@@ -105,6 +105,7 @@ pub fn declare(dir: &Path, cmd: DeclareCommand) -> Result<()> {
             preconditions,
             postconditions,
             constraints,
+            layer,
             by,
             sig,
         } => {
@@ -125,6 +126,7 @@ pub fn declare(dir: &Path, cmd: DeclareCommand) -> Result<()> {
                 preconditions: pre,
                 postconditions: post,
                 constraints: cons,
+                layer,
             }))?;
             println!("{}", output::committed(chain.head()?));
         }
@@ -659,6 +661,15 @@ pub fn world(dir: &Path, cmd: WorldCommand) -> Result<()> {
                 println!("  Entities:     {}", world.domain_model.entities.len());
                 println!("  Aggregates:   {}", world.domain_model.aggregates.len());
                 println!("  Behaviors:    {}", world.behavior_set.behaviors.len());
+                println!("  Glossary:     {} terms", world.glossary.len());
+                let layers = world.cascade_graph.layers();
+                if !layers.is_empty() {
+                    println!("  Layers:       {}", layers.join(", "));
+                }
+                let shared = world.cascade_graph.shared_nodes();
+                if !shared.is_empty() {
+                    println!("  Shared nodes: {}", shared.len());
+                }
                 if let Some(ref reason) = world.domain_model.pending_reason {
                     println!("  Pending:      {reason}");
                 }
@@ -676,9 +687,15 @@ pub fn world(dir: &Path, cmd: WorldCommand) -> Result<()> {
 
             let cascade = &world.cascade_graph;
 
+            let node_meta = cascade.nodes.get(&node_id);
+            let node_layer = node_meta.and_then(|n| n.layer.as_deref());
+            let node_shared = node_meta.map(|n| n.shared).unwrap_or(false);
+
             if json {
                 let info = serde_json::json!({
                     "node": node_id,
+                    "layer": node_layer,
+                    "shared": node_shared,
                     "depends_on": cascade.what_depends_on(&node_id),
                     "affects": cascade.what_does_this_affect(&node_id),
                     "safe_to_change": cascade.safe_to_change(&node_id),
@@ -690,6 +707,12 @@ pub fn world(dir: &Path, cmd: WorldCommand) -> Result<()> {
                 let affects = cascade.what_does_this_affect(&node_id);
 
                 println!("Node: {node_id}");
+                if let Some(layer) = node_layer {
+                    println!("  Layer:          {layer}");
+                }
+                if node_shared {
+                    println!("  Shared:         yes");
+                }
                 println!("  Safe to change: {}", cascade.safe_to_change(&node_id));
                 println!("  Cascade depth:  {}", cascade.cascade_depth(&node_id));
 
@@ -748,6 +771,54 @@ pub fn world(dir: &Path, cmd: WorldCommand) -> Result<()> {
                         println!("  ○ {} — {}", b.id, b.name);
                         for r in reasons {
                             println!("    ✗ {}", r.axiom);
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+
+        WorldCommand::Glossary { layer, term, json } => {
+            let world = load_world(dir)?;
+            let glossary = &world.glossary;
+
+            if let Some(ref t) = term {
+                // Lookup a specific term
+                if let Some(entry) = glossary.get(t) {
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(entry).unwrap());
+                    } else {
+                        println!("  Term:       {}", entry.term);
+                        println!("  First seen: {}", entry.first_seen_in);
+                        println!("  Usage:      {} axioms", entry.usage_count);
+                        if let Some(ref layer) = entry.layer {
+                            println!("  Layer:      {layer}");
+                        }
+                    }
+                } else if json {
+                    println!("null");
+                } else {
+                    println!("  Term '{}' not found in glossary.", t);
+                }
+            } else {
+                // List terms — optionally filtered by layer
+                let entries = if let Some(ref l) = layer {
+                    glossary.glossary_for(l)
+                } else {
+                    glossary.by_usage()
+                };
+
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&entries).unwrap());
+                } else {
+                    let label = layer.as_deref().unwrap_or("all");
+                    println!("Glossary — {} ({} terms):", label, entries.len());
+                    for entry in &entries {
+                        let layer_tag = entry.layer.as_deref().unwrap_or("");
+                        if layer_tag.is_empty() {
+                            println!("  {} ({})", entry.term, entry.usage_count);
+                        } else {
+                            println!("  {} ({}) [{}]", entry.term, entry.usage_count, layer_tag);
                         }
                     }
                 }
