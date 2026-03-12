@@ -61,7 +61,6 @@ struct RawDomainModel {
 
 impl DomainModel {
     pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
-        // Strip any markdown fences if SLM added them
         let clean = json
             .trim()
             .trim_start_matches("```json")
@@ -84,7 +83,6 @@ impl DomainModel {
     }
 
     /// Fallback — SLM unavailable or returned invalid JSON.
-    /// World still builds, domain model marked pending.
     pub fn pending(reason: &str) -> Self {
         Self {
             status: DomainModelStatus::Pending,
@@ -96,5 +94,41 @@ impl DomainModel {
             relationships: vec![],
             pending_reason: Some(reason.to_string()),
         }
+    }
+
+    // -------------------------------------------------------------------
+    // Queries (spec interface)
+    // -------------------------------------------------------------------
+
+    /// Find an entity by name (case-insensitive).
+    pub fn entity_for(&self, name: &str) -> Option<&Entity> {
+        let lower = name.to_lowercase();
+        self.entities.iter().find(|e| e.name.to_lowercase() == lower)
+    }
+
+    /// All relationships involving a given entity (as source or target).
+    pub fn relationships_for(&self, entity: &str) -> Vec<&Relationship> {
+        let lower = entity.to_lowercase();
+        self.relationships
+            .iter()
+            .filter(|r| r.from.to_lowercase() == lower || r.to.to_lowercase() == lower)
+            .collect()
+    }
+
+    /// Find the aggregate that contains a given entity.
+    pub fn aggregate_for(&self, entity: &str) -> Option<&Aggregate> {
+        let lower = entity.to_lowercase();
+        self.aggregates.iter().find(|a| {
+            a.root.to_lowercase() == lower
+                || a.contains.iter().any(|c| c.to_lowercase() == lower)
+        })
+    }
+
+    /// Find a value object by name (case-insensitive).
+    pub fn value_object_for(&self, name: &str) -> Option<&ValueObject> {
+        let lower = name.to_lowercase();
+        self.value_objects
+            .iter()
+            .find(|v| v.name.to_lowercase() == lower)
     }
 }

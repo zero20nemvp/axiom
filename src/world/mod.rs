@@ -4,16 +4,29 @@ use chrono::Utc;
 
 use crate::chain::Chain;
 use crate::world::axiom_set::AxiomSet;
+use crate::world::behavior_set::BehaviorSet;
 use crate::world::cascade::CascadeGraph;
 use crate::world::derive::DomainDeriver;
 use crate::world::domain::DomainModel;
+use crate::world::simulator::Simulator;
 
 pub mod axiom_set;
+pub mod behavior_set;
 pub mod cascade;
 pub mod derive;
 pub mod domain;
+pub mod simulator;
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+/// The complete in-memory world model.
+///
+/// Build order:
+///   AxiomSet (declared by human)
+///     → CascadeGraph (built from AxiomSet)
+///     → DomainModel (generated from AxiomSet + CascadeGraph)
+///     → BehaviorSet (declared against DomainModel)
+///     → Simulator (built from all four)
+///     → World is live, queryable, simulatable
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct World {
     pub project_id: String,
     pub chain_id: String,
@@ -22,9 +35,20 @@ pub struct World {
     pub axiom_set: AxiomSet,
     pub cascade_graph: CascadeGraph,
     pub domain_model: DomainModel,
+    pub behavior_set: BehaviorSet,
+    pub simulator: Simulator,
 }
 
 impl World {
+    /// Build the complete world from the chain on disk.
+    ///
+    /// 1. Read chain
+    /// 2. Build AxiomSet from active blocks
+    /// 3. Build CascadeGraph from AxiomSet
+    /// 4. Derive DomainModel (or reuse if axiom set unchanged)
+    /// 5. Build BehaviorSet from behavior axioms
+    /// 6. Build Simulator from all four
+    /// 7. Write world.json
     pub fn build(dir: &Path) -> Result<Self, BuildError> {
         // 1. Open chain
         println!("  reading chain...");
@@ -42,21 +66,25 @@ impl World {
         let project_id = genesis.project_id().to_string();
         let chain_id = genesis.base().chain_id.clone();
 
-        // 2. Build axiom set and cascade graph from blocks
+        // 2. Build axiom set from blocks
         println!("  applying {} blocks...", chain.len());
         let mut axiom_set = AxiomSet::new();
-
         for block in chain.iter().skip(1) {
             axiom_set.apply_block(block);
         }
 
-        let cascade = CascadeGraph::from_blocks(chain.iter().skip(1));
+        // 3. Build cascade graph from axiom set
+        let cascade = CascadeGraph::build(&axiom_set);
+
+        let cycles = cascade.detect_cycles();
+        if !cycles.is_empty() {
+            eprintln!("  warning: cascade cycle detected: {}", cycles.join(" → "));
+        }
 
         let axiom_hash = axiom_set.hash();
         let last_block_id = chain.head().map(|b| b.block_id()).unwrap_or(0);
 
-        // 3. Load existing world.json if present — check if domain model
-        //    is still valid for this axiom set
+        // 4. Load existing world.json if present — check if domain model is still valid
         let world_path = dir.join("world.json");
 
         let existing_domain = if world_path.exists() {
@@ -76,7 +104,6 @@ impl World {
             None
         };
 
-        // 4. Derive domain model if needed
         let domain_model = if let Some(existing) = existing_domain {
             existing
         } else {
@@ -92,7 +119,17 @@ impl World {
             model
         };
 
-        // 5. Assemble world
+        // 5. Build behavior set from behavior axioms
+        let behavior_set = BehaviorSet::from_axiom_set(&axiom_set);
+
+        // 6. Build simulator from all four
+        let simulator = Simulator::new(
+            axiom_set.clone(),
+            cascade.clone(),
+            behavior_set.clone(),
+        );
+
+        // 7. Assemble world
         let world = World {
             project_id,
             chain_id,
@@ -101,9 +138,11 @@ impl World {
             axiom_set,
             cascade_graph: cascade,
             domain_model,
+            behavior_set,
+            simulator,
         };
 
-        // 6. Write world.json
+        // 8. Write world.json
         println!("  writing world.json...");
         world.write(&world_path)?;
 

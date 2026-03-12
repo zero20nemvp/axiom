@@ -124,6 +124,44 @@ pub enum WorldCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Show cascade graph info for a node
+    Cascade {
+        /// Node ID (axiom ID)
+        node: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show available and blocked behaviors
+    Behaviors {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a simulation
+    Simulate {
+        #[command(subcommand)]
+        action: SimulateCommand,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum SimulateCommand {
+    /// Flip an axiom and see the cascade
+    Flip {
+        /// Axiom ID to flip
+        axiom_id: Option<String>,
+        /// New statement
+        #[arg(long)]
+        statement: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Execute a behavior in simulation
+    Execute {
+        /// Behavior ID
+        behavior_id: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]

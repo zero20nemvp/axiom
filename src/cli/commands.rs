@@ -11,7 +11,7 @@ use crate::query::QueryEngine;
 
 use super::output;
 use super::prompt;
-use super::{CursorCommand, DeclareCommand, QueryCommand, WorldCommand};
+use super::{CursorCommand, DeclareCommand, QueryCommand, SimulateCommand, WorldCommand};
 
 // ---------------------------------------------------------------------------
 // Paths
@@ -649,22 +649,209 @@ pub fn world(dir: &Path, cmd: WorldCommand) -> Result<()> {
                     crate::world::domain::DomainModelStatus::Pending => "pending",
                 };
                 println!("✓ world.json written");
-                println!("  Project:    {}", world.project_id);
-                println!("  Chain:      {}", world.chain_id);
-                println!("  Block:      {}", world.built_from_block);
-                println!("  Axioms:     {} active", world.axiom_set.active.len());
-                println!("  Unknowns:   {}", world.axiom_set.unknowns.len());
-                println!("  Cascades:   {} edges", world.cascade_graph.edges.len());
-                println!("  Domain:     {status}");
-                println!("  Entities:   {}", world.domain_model.entities.len());
-                println!("  Aggregates: {}", world.domain_model.aggregates.len());
+                println!("  Project:      {}", world.project_id);
+                println!("  Chain:        {}", world.chain_id);
+                println!("  Block:        {}", world.built_from_block);
+                println!("  Axioms:       {} active", world.axiom_set.active.len());
+                println!("  Unknowns:     {}", world.axiom_set.unknowns.len());
+                println!("  Cascades:     {} edges, {} nodes", world.cascade_graph.edges.len(), world.cascade_graph.nodes.len());
+                println!("  Domain:       {status}");
+                println!("  Entities:     {}", world.domain_model.entities.len());
+                println!("  Aggregates:   {}", world.domain_model.aggregates.len());
+                println!("  Behaviors:    {}", world.behavior_set.behaviors.len());
                 if let Some(ref reason) = world.domain_model.pending_reason {
-                    println!("  Pending:    {reason}");
+                    println!("  Pending:      {reason}");
+                }
+                let cycles = world.cascade_graph.detect_cycles();
+                if !cycles.is_empty() {
+                    println!("  ⚠ Cycle:      {}", cycles.join(" → "));
                 }
             }
             Ok(())
         }
+
+        WorldCommand::Cascade { node, json } => {
+            let world = load_world(dir)?;
+            let node_id = prompt::string_or("Node ID", node);
+
+            let cascade = &world.cascade_graph;
+
+            if json {
+                let info = serde_json::json!({
+                    "node": node_id,
+                    "depends_on": cascade.what_depends_on(&node_id),
+                    "affects": cascade.what_does_this_affect(&node_id),
+                    "safe_to_change": cascade.safe_to_change(&node_id),
+                    "cascade_depth": cascade.cascade_depth(&node_id),
+                });
+                println!("{}", serde_json::to_string_pretty(&info).unwrap());
+            } else {
+                let deps = cascade.what_depends_on(&node_id);
+                let affects = cascade.what_does_this_affect(&node_id);
+
+                println!("Node: {node_id}");
+                println!("  Safe to change: {}", cascade.safe_to_change(&node_id));
+                println!("  Cascade depth:  {}", cascade.cascade_depth(&node_id));
+
+                if deps.is_empty() {
+                    println!("  Depends on:     (nothing)");
+                } else {
+                    println!("  Depends on:");
+                    for d in deps {
+                        println!("    → {d}");
+                    }
+                }
+
+                if affects.is_empty() {
+                    println!("  Affects:        (nothing)");
+                } else {
+                    println!("  Affects:");
+                    for a in affects {
+                        println!("    → {a}");
+                    }
+                }
+            }
+            Ok(())
+        }
+
+        WorldCommand::Behaviors { json } => {
+            let world = load_world(dir)?;
+
+            let available = world.behavior_set.behaviors_available_in(
+                &world.axiom_set,
+                &world.cascade_graph,
+            );
+            let blocked = world.behavior_set.behaviors_blocked_in(
+                &world.axiom_set,
+                &world.cascade_graph,
+            );
+
+            if json {
+                let info = serde_json::json!({
+                    "available": available.iter().map(|b| &b.id).collect::<Vec<_>>(),
+                    "blocked": blocked.iter().map(|(b, reasons)| {
+                        serde_json::json!({
+                            "id": b.id,
+                            "reasons": reasons.iter().map(|r| &r.axiom).collect::<Vec<_>>(),
+                        })
+                    }).collect::<Vec<_>>(),
+                });
+                println!("{}", serde_json::to_string_pretty(&info).unwrap());
+            } else {
+                println!("Available ({}):", available.len());
+                for b in &available {
+                    println!("  ● {} — {}", b.id, b.name);
+                }
+                if !blocked.is_empty() {
+                    println!("Blocked ({}):", blocked.len());
+                    for (b, reasons) in &blocked {
+                        println!("  ○ {} — {}", b.id, b.name);
+                        for r in reasons {
+                            println!("    ✗ {}", r.axiom);
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+
+        WorldCommand::Simulate { action } => simulate(dir, action),
     }
+}
+
+fn simulate(dir: &Path, cmd: SimulateCommand) -> Result<()> {
+    let world = load_world(dir)?;
+    let mut sim = world.simulator.clone();
+
+    match cmd {
+        SimulateCommand::Flip { axiom_id, statement, json } => {
+            let axiom_id = prompt::string_or("Axiom ID to flip", axiom_id);
+            let statement = prompt::string_or("New statement", statement);
+
+            sim.begin_simulation();
+            let affected = sim.flip(&axiom_id, statement).map_err(|e| {
+                crate::AxiomError::InvalidBlock(format!("simulation flip failed: {e}"))
+            })?;
+            let delta = sim.delta().map_err(|e| {
+                crate::AxiomError::InvalidBlock(format!("simulation delta failed: {e}"))
+            })?;
+
+            if json {
+                println!("{}", serde_json::to_string_pretty(delta).unwrap());
+            } else {
+                println!("Flipped: {axiom_id}");
+                println!("  Nodes affected: {}", affected.len());
+                for a in &affected {
+                    println!("    → {a}");
+                }
+                if !delta.behaviors_blocked.is_empty() {
+                    println!("  Behaviors now blocked:");
+                    for b in &delta.behaviors_blocked {
+                        println!("    ✗ {b}");
+                    }
+                }
+                if !delta.behaviors_enabled.is_empty() {
+                    println!("  Behaviors now enabled:");
+                    for b in &delta.behaviors_enabled {
+                        println!("    ● {b}");
+                    }
+                }
+            }
+
+            sim.discard().ok();
+            Ok(())
+        }
+
+        SimulateCommand::Execute { behavior_id, json } => {
+            let behavior_id = prompt::string_or("Behavior ID to execute", behavior_id);
+
+            sim.begin_simulation();
+            let added = sim.execute(&behavior_id).map_err(|e| {
+                crate::AxiomError::InvalidBlock(format!("simulation execute failed: {e}"))
+            })?;
+            let delta = sim.delta().map_err(|e| {
+                crate::AxiomError::InvalidBlock(format!("simulation delta failed: {e}"))
+            })?;
+
+            if json {
+                println!("{}", serde_json::to_string_pretty(delta).unwrap());
+            } else {
+                println!("Executed: {behavior_id}");
+                println!("  Axioms added:");
+                for a in &added {
+                    println!("    + {a}");
+                }
+                if !delta.behaviors_blocked.is_empty() {
+                    println!("  Behaviors now blocked:");
+                    for b in &delta.behaviors_blocked {
+                        println!("    ✗ {b}");
+                    }
+                }
+                if !delta.behaviors_enabled.is_empty() {
+                    println!("  Behaviors now enabled:");
+                    for b in &delta.behaviors_enabled {
+                        println!("    ● {b}");
+                    }
+                }
+            }
+
+            sim.discard().ok();
+            Ok(())
+        }
+    }
+}
+
+fn load_world(dir: &Path) -> Result<crate::world::World> {
+    let world_path = dir.join("world.json");
+    if !world_path.exists() {
+        return Err(crate::AxiomError::InvalidBlock(
+            "world.json not found — run `axiom world build` first".to_string(),
+        ));
+    }
+    let content = std::fs::read_to_string(&world_path)?;
+    let world: crate::world::World = serde_json::from_str(&content)
+        .map_err(|e| crate::AxiomError::InvalidBlock(format!("invalid world.json: {e}")))?;
+    Ok(world)
 }
 
 fn print_query(label: &str, blocks: &[&Block], json: bool) {
