@@ -680,6 +680,8 @@ pub fn world(dir: &Path, cmd: WorldCommand) -> Result<()> {
                 println!("  Aggregates:   {}", world.domain_model.aggregates.len());
                 println!("  Behaviors:    {}", world.behavior_set.behaviors.len());
                 println!("  Glossary:     {} terms", world.glossary.len());
+                println!("  Anomalies:    {}", world.anomalies.len());
+                println!("  Candidates:   {}", world.candidates.len());
                 let layers = world.cascade_graph.layers();
                 if !layers.is_empty() {
                     println!("  Layers:       {}", layers.join(", "));
@@ -694,6 +696,23 @@ pub fn world(dir: &Path, cmd: WorldCommand) -> Result<()> {
                 let cycles = world.cascade_graph.detect_cycles();
                 if !cycles.is_empty() {
                     println!("  ⚠ Cycle:      {}", cycles.join(" → "));
+                }
+                // Print anomaly summary
+                if !world.anomalies.is_empty() {
+                    println!();
+                    println!("  ═══ Anomalies ═══");
+                    for a in &world.anomalies {
+                        println!("  {:?} [{:?}] {}", a.anomaly_type, a.severity, a.evidence);
+                    }
+                }
+                // Print candidate summary
+                if !world.candidates.is_empty() {
+                    println!();
+                    println!("  ═══ Axiom Candidates ═══");
+                    for c in &world.candidates {
+                        println!("  [{}] {} ({})", c.candidate_type, c.statement, c.confidence);
+                        println!("    ↳ {}", c.rationale);
+                    }
                 }
             }
             Ok(())

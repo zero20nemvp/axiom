@@ -6,17 +6,21 @@ use crate::chain::Chain;
 use crate::world::axiom_set::AxiomSet;
 use crate::world::behavior_set::BehaviorSet;
 use crate::world::cascade::CascadeGraph;
+use crate::world::claude::AxiomCandidate;
 use crate::world::derive::DomainDeriver;
 use crate::world::domain::DomainModel;
 use crate::world::glossary::Glossary;
+use crate::world::scanner::Anomaly;
 use crate::world::simulator::Simulator;
 
 pub mod axiom_set;
 pub mod behavior_set;
 pub mod cascade;
+pub mod claude;
 pub mod derive;
 pub mod domain;
 pub mod glossary;
+pub mod scanner;
 pub mod simulator;
 
 /// The complete in-memory world model.
@@ -27,6 +31,8 @@ pub mod simulator;
 ///     → DomainModel (generated from AxiomSet + CascadeGraph)
 ///     → BehaviorSet (declared against DomainModel)
 ///     → Simulator (built from all four)
+///     → StructuralScanner (anomaly detection from AxiomSet + CascadeGraph)
+///     → ClaudeInterpreter (anomalies → axiom candidates, if API key present)
 ///     → World is live, queryable, simulatable
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct World {
@@ -40,6 +46,12 @@ pub struct World {
     pub behavior_set: BehaviorSet,
     pub glossary: Glossary,
     pub simulator: Simulator,
+    /// Structural anomalies detected by the scanner.
+    #[serde(default)]
+    pub anomalies: Vec<Anomaly>,
+    /// Axiom candidates proposed by the Claude interpretation layer.
+    #[serde(default)]
+    pub candidates: Vec<AxiomCandidate>,
 }
 
 impl World {
@@ -50,8 +62,11 @@ impl World {
     /// 3. Build CascadeGraph from AxiomSet
     /// 4. Derive DomainModel (or reuse if axiom set unchanged)
     /// 5. Build BehaviorSet from behavior axioms
-    /// 6. Build Simulator from all four
-    /// 7. Write world.json
+    /// 6. Build Glossary
+    /// 7. Build Simulator
+    /// 8. Run structural scanner
+    /// 9. Run Claude interpreter (if ANTHROPIC_API_KEY set)
+    /// 10. Write world.json
     pub fn build(dir: &Path) -> Result<Self, BuildError> {
         // 1. Open chain
         println!("  reading chain...");
@@ -135,7 +150,35 @@ impl World {
             behavior_set.clone(),
         );
 
-        // 8. Assemble world
+        // 8. Structural scan — cheap, local, exhaustive
+        println!("  scanning for structural anomalies...");
+        let anomalies = scanner::scan(&axiom_set, &cascade);
+        println!("  {} anomalies found", anomalies.len());
+
+        // 9. Claude interpretation — expensive, targeted, shells out to claude CLI
+        let candidates = if anomalies.is_empty() {
+            println!("  no anomalies — skipping Claude interpretation");
+            vec![]
+        } else {
+            println!("  interpreting {} anomalies via Claude...", anomalies.len());
+            match claude::interpret(&anomalies, &axiom_set) {
+                Ok(candidates) => {
+                    println!("  {} axiom candidates proposed", candidates.len());
+                    candidates
+                }
+                Err(claude::InterpreterError::NoCli(msg)) => {
+                    println!("  {msg}");
+                    println!("  (anomalies saved to world.json — interpret manually or install Claude Code)");
+                    vec![]
+                }
+                Err(e) => {
+                    eprintln!("  warning: Claude interpretation failed: {e}");
+                    vec![]
+                }
+            }
+        };
+
+        // 10. Assemble world
         let world = World {
             project_id,
             chain_id,
@@ -147,9 +190,11 @@ impl World {
             behavior_set,
             glossary,
             simulator,
+            anomalies,
+            candidates,
         };
 
-        // 9. Write world.json
+        // 11. Write world.json
         println!("  writing world.json...");
         world.write(&world_path)?;
 
